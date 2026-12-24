@@ -1,0 +1,9 @@
+# Noctalia user template for iptop. Copy iptop.theme to
+# ~/.config/noctalia/templates/iptop/, add this to
+# ~/.config/noctalia/config.toml, and put "theme = noctalia" in
+# ~/.config/iptop/config once. Noctalia then writes
+# ~/.config/iptop/themes/noctalia.theme whenever its colours change, and
+# running iptops pick it up within a second.
+[theme.templates.user.iptop]
+input_path  = "templates/iptop/iptop.theme"
+output_path = "$XDG_CONFIG_HOME/iptop/themes/noctalia.theme"
