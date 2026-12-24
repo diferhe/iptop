@@ -66,20 +66,24 @@ fn title(s: &str) -> Line<'static> {
 }
 
 pub fn draw(f: &mut Frame, app: &mut App) {
+    let area = f.area();
+    paint_base(f.buffer_mut(), area, &th());
     draw_all(f, app);
-    // Themes with their own background: paint every cell still using the
-    // terminal's default colours (including cleared popup areas).
-    if let Some(bg) = th().bg {
-        let fg = th().fg;
-        for c in f.buffer_mut().content.iter_mut() {
-            if c.bg == Color::Reset {
-                c.bg = bg;
-            }
-            if c.fg == Color::Reset {
-                c.fg = fg;
-            }
-        }
+}
+
+/// Themes with their own background: paint it (and the text colour) under
+/// everything drawn later, so that colours a theme sets to `default` still
+/// mean the terminal's own.
+fn paint_base(buf: &mut Buffer, area: Rect, t: &crate::theme::Theme) {
+    if let Some(bg) = t.bg {
+        buf.set_style(area, Style::new().fg(t.fg).bg(bg));
     }
+}
+
+/// Clear an area for a popup, back to the theme's base colours.
+fn clear(f: &mut Frame, r: Rect) {
+    f.render_widget(Clear, r);
+    paint_base(f.buffer_mut(), r, &th());
 }
 
 fn draw_all(f: &mut Frame, app: &mut App) {
@@ -1276,7 +1280,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
         let right = render(&[&sections[1]]);
         let h = left.len().max(right.len()) as u16 + 2;
         let r = centered(area, 154, h);
-        f.render_widget(Clear, r);
+        clear(f, r);
         let inner = block.inner(r);
         f.render_widget(block, r);
         let [lc, rc] = Layout::horizontal([Constraint::Length(76), Constraint::Min(10)]).areas(inner);
@@ -1285,7 +1289,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
         return;
     }
     let r = centered(area, 76, one.len() as u16 + 2);
-    f.render_widget(Clear, r);
+    clear(f, r);
     f.render_widget(Paragraph::new(one).block(block), r);
 }
 
@@ -1294,7 +1298,7 @@ fn draw_ifaces(f: &mut Frame, area: Rect, app: &mut App) {
     let h = n as u16 + 3;
     let r = centered(area, 84, h.max(6).min(area.height.saturating_sub(2)));
     app.popup_area = Some((r.x, r.y, r.width, r.height));
-    f.render_widget(Clear, r);
+    clear(f, r);
     // Rows that fit under the header; keep the selection in view.
     let vis = r.height.saturating_sub(3) as usize;
     if app.iface_sel < app.iface_off {
@@ -1344,7 +1348,7 @@ fn draw_sort(f: &mut Frame, area: Rect, app: &mut App) {
     let n = Sort::MENU.len() as u16;
     let r = centered(area, 40, n + 2);
     app.popup_area = Some((r.x, r.y, r.width, r.height));
-    f.render_widget(Clear, r);
+    clear(f, r);
     let block = panel(title("sort by")).title_bottom(Line::from(" ⏎/click pick · R reverse ").right_aligned());
     let inner = block.inner(r);
     f.render_widget(block, r);
@@ -1390,7 +1394,7 @@ fn draw_host(f: &mut Frame, area: Rect, app: &App) {
         area.width.saturating_sub(4),
         area.height.saturating_sub(2),
     );
-    f.render_widget(Clear, r);
+    clear(f, r);
     let name = if app.dns { app.resolver.lookup(&h.ip) } else { None };
     let mut t = vec![
         Span::raw(" "),
@@ -1599,4 +1603,25 @@ fn draw_host(f: &mut Frame, area: Rect, app: &App) {
 
 fn app_port(app: &App, p: u16, proto: u8) -> String {
     app.port_name(p, proto)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explicit_default_colours_stay() {
+        let mut t = crate::theme::THEMES[2].clone();
+        t.dim = Color::Reset;
+        let area = Rect::new(0, 0, 4, 1);
+        let mut buf = Buffer::empty(area);
+        paint_base(&mut buf, area, &t);
+        buf.set_string(0, 0, "a", Style::new().fg(t.dim));
+        buf.set_string(1, 0, "b", Style::new());
+        buf.set_string(2, 0, "c", Style::new().bg(Color::Reset));
+        let c = |x| buf.cell((x, 0)).unwrap().clone();
+        assert_eq!((c(0).fg, c(0).bg), (Color::Reset, t.bg.unwrap()), "dim = default");
+        assert_eq!((c(1).fg, c(1).bg), (t.fg, t.bg.unwrap()), "unstyled text");
+        assert_eq!(c(2).bg, Color::Reset, "a background set to default");
+    }
 }

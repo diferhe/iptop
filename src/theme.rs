@@ -498,6 +498,9 @@ impl Active {
         let file = self.current();
         let r = match (&file, &self.pick) {
             (Some((p, _)), _) => load_file(p),
+            // A theme file that went away keeps its palette (until it is back);
+            // the built-in one is for a start or a switch.
+            (None, Pick::Name(n)) if self.file.is_some() => Err(format!("{}.theme is gone", clean(n))),
             (None, Pick::Name(n)) => match THEMES.iter().find(|t| t.name == n.as_str()) {
                 Some(t) => Ok((t.clone(), None)),
                 None => Err(format!("no theme '{}' (available: {})", clean(n), names().join(", "))),
@@ -527,6 +530,7 @@ impl Active {
         let mut err = String::new();
         for k in 0..names.len() {
             self.pick = Pick::Name(names[(start + k) % names.len()].clone());
+            self.file = None;
             match self.load() {
                 Ok(warn) => return Ok(warn),
                 Err(e) => err = e,
@@ -714,6 +718,31 @@ mod tests {
 
         let (_, warn) = Active::new(Pick::Name("no-such-theme".into()));
         assert!(warn.unwrap().starts_with("no theme 'no-such-theme'"));
+
+        // A theme file named like a built-in that goes away keeps its palette
+        // (no switch to the built-in one) until it is back. The test binary's
+        // <prefix>/share/iptop/themes is one of the theme directories.
+        let exe = std::env::current_exe().unwrap();
+        let dir = exe.parent().unwrap().parent().unwrap().join("share/iptop/themes");
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("nord.theme");
+        std::fs::write(&f, "theme[fg]=\"#010203\"\n").unwrap();
+        if locate("nord").as_ref() == Some(&f) {
+            let (mut a, _) = Active::new(Pick::Name("nord".into()));
+            assert_eq!(th().fg, Color::Rgb(1, 2, 3));
+            std::fs::remove_file(&f).unwrap();
+            wait(&mut a);
+            assert_eq!(a.poll(), Some(Err("nord.theme is gone".into())));
+            assert_eq!(th().fg, Color::Rgb(1, 2, 3));
+            std::fs::write(&f, "theme[fg]=\"#040506\"\n").unwrap();
+            wait(&mut a);
+            assert_eq!(a.poll(), Some(Ok(None)));
+            assert_eq!(th().fg, Color::Rgb(4, 5, 6));
+            // A switch with c still reaches the built-in themes.
+            a.next().unwrap();
+            assert_eq!(th().name, "gruvbox");
+        }
+        let _ = std::fs::remove_file(&f);
     }
 
     #[test]
