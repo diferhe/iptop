@@ -37,7 +37,8 @@ runs ping and traceroute.
 - **World map** (`m`, on by default when wide enough): every located host glows with its traffic, beside the graph or big, in fine
   braille dots or chunky pixels (`M`). The selected host blinks.
 - **Themes** (`c`, `--theme`): tokyo-night (default), dracula, nord, gruvbox, catppuccin,
-  solarized-light, mono, and tty for terminals with only 16 colours.
+  solarized-light, mono, and tty for terminals with only 16 colours, plus your own
+  [theme files](#themes), reloaded live.
 - **Host panel** (Enter or click): live ping with a loss graph, a traceroute where every hop
   gets geo and ASN, the host's traffic graph, and its individual flows.
 - **Filters that are applied to history:** a BPF-ish filter language with GeoIP terms
@@ -137,7 +138,7 @@ sudo iptop --scale slow -o total    # update every 5 s, sort by total bytes
 | `-u MS` / `-w A,B,C` | custom update interval / averaging windows (override `--scale`) |
 | `--geoip PATH` | `.mmdb` file or directory |
 | `--geo-format FMT` | geo column: `short` `org` `asn` `place` `full` `off` |
-| `--theme NAME` | colour theme (see Features) |
+| `--theme NAME` | colour theme: a built-in, a theme file's name or a path (see [Themes](#themes)) |
 | `--map side\|big\|off` | world map; `side` (default) sits beside the graph when the terminal is wide enough |
 | `--config PATH` / `--no-config` | use another config file / ignore it |
 
@@ -254,6 +255,55 @@ host panel, along with the network block (`142.250.0.0/15`). `G` cycles the tabl
 
 Search order: `--geoip PATH` → `~/geoip-*/mmdb/` → `~/geoip-*/` (also under `$SUDO_USER`'s home) →
 `~/.local/share/iptop/` → `/usr/share/GeoIP` → `/var/lib/GeoIP` → `/usr/local/share/GeoIP`.
+
+## Themes
+
+`c` cycles through the built-in themes and any theme files; `--theme NAME` (or `theme = NAME` in
+the config file) picks one at start. A theme file is `NAME.theme`, looked up in
+`~/.config/iptop/themes/` (`$XDG_CONFIG_HOME`; under `sudo`, the invoking user's), then
+`<prefix>/share/iptop/themes/` next to the binary and `$XDG_DATA_DIRS/iptop/themes/`
+(`/usr/local/share`, `/usr/share`). `--theme` also takes a path (anything with a `/` or ending in
+`.theme`). A file named like a built-in theme replaces it. A theme that does not exist (yet)
+leaves the default in place until its file appears.
+
+The format is btop's: one `theme[key]="value"` per line, `#` starts a comment.
+
+```ini
+# ~/.config/iptop/themes/mine.theme
+theme[base]="nord"          # built-in theme for the keys left out (default: tokyo-night)
+theme[bg]="default"         # the terminal's own background
+theme[accent]="#88c0d0"
+theme[rx]="2"               # palette index: the terminal's green
+```
+
+Colours are `#rrggbb`, a palette index `0`–`255` (`0`–`15` are the terminal's 16 colours), a
+name (`red`, `bright-red`, `darkgray`, …) or `default`. `key = value` without `theme[…]` and
+without quotes works too. Unknown keys and bad colours are reported in the status line and
+skipped.
+
+| key | used for |
+|---|---|
+| `bg` / `fg` | background (`default` keeps the terminal's) / text |
+| `dim` / `bright` | secondary text / selected row and input |
+| `border` / `sel_bg` | box borders / selected row background |
+| `accent` / `on_accent` | titles, badges / text on badges |
+| `rx` / `tx`, `rx_bar` / `tx_bar` | received / sent text, bars |
+| `warn` / `err` | warnings / errors |
+| `rx_start` `rx_mid` `rx_end` | received graph gradient, low → high |
+| `tx_start` `tx_mid` `tx_end` | sent graph gradient |
+| `heat_start` `heat_mid` `heat_end` | world map traffic |
+| `land` | world map land |
+
+Gradients blend when all three stops are `#rrggbb`; otherwise they are drawn in three steps. The
+built-in themes are also shipped as files in [`themes/`](themes) to start from; `tty.theme` uses
+only palette colours, so it follows whatever palette the terminal has.
+
+The active theme file is re-read when it changes (checked every second), so a theme generator
+only has to write it; the last good theme stays if it cannot be read. Only regular files up to
+64 KiB are read. Theme files are trusted local configuration and are read with iptop's
+privileges, including root under `sudo`; messages give line numbers, never their contents.
+[`contrib/noctalia/`](contrib/noctalia) has a template for the [Noctalia](https://noctalia.dev)
+shell that follows its wallpaper colours.
 
 ## Hacking
 
