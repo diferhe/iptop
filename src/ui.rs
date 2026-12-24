@@ -30,24 +30,23 @@ fn lerp(a: (u8, u8, u8), b: (u8, u8, u8), t: f64) -> Color {
 fn grad(p: Pal, t: f64) -> Color {
     let t = t.clamp(0.0, 1.0);
     let t_ = th();
-    if t_.is_tty() {
-        return match (p, t < 0.34, t < 0.67) {
-            (Pal::Rx | Pal::Heat, true, _) => Color::Green,
-            (Pal::Tx, true, _) => Color::Blue,
-            (Pal::Tx, false, true) => Color::Magenta,
-            (_, false, true) => Color::Yellow,
-            _ => Color::Red,
-        };
-    }
     let [a, b, c] = match p {
         Pal::Rx => t_.rx_grad,
         Pal::Tx => t_.tx_grad,
         Pal::Heat => t_.heat_grad,
     };
-    if t < 0.5 {
-        lerp(a, b, t * 2.0)
-    } else {
-        lerp(b, c, (t - 0.5) * 2.0)
+    match (a, b, c) {
+        (Color::Rgb(r1, g1, b1), Color::Rgb(r2, g2, b2), Color::Rgb(r3, g3, b3)) => {
+            if t < 0.5 {
+                lerp((r1, g1, b1), (r2, g2, b2), t * 2.0)
+            } else {
+                lerp((r2, g2, b2), (r3, g3, b3), (t - 0.5) * 2.0)
+            }
+        }
+        // Palette colours cannot be blended: three steps.
+        _ if t < 0.34 => a,
+        _ if t < 0.67 => b,
+        _ => c,
     }
 }
 

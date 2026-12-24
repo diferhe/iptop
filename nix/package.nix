@@ -14,9 +14,14 @@ rustPlatform.buildRustPackage {
       ../Cargo.lock
       ../src
       ../assets/land.bin
+      ../themes
     ];
   };
   cargoLock.lockFile = ../Cargo.lock;
+
+  postInstall = ''
+    install -Dm644 -t $out/share/iptop/themes themes/*.theme
+  '';
 
   # The build sandbox's passwd has no real home for root.
   checkFlags = [ "--skip=util::tests::home_lookup" ];

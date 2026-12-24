@@ -83,8 +83,9 @@ pub struct Args {
     /// World map: side (beside the graph, if there is room), big, off (key m cycles)
     #[arg(long, value_name = "MODE", default_value = "side")]
     pub map: String,
-    /// Colour theme (key c cycles): tokyo-night, dracula, nord, gruvbox, catppuccin, solarized-light, mono, tty
-    #[arg(long, value_name = "NAME")]
+    /// Colour theme (key c cycles): tokyo-night, dracula, nord, gruvbox, catppuccin, solarized-light, mono, tty,
+    /// a theme file's name (~/.config/iptop/themes/NAME.theme) or a path
+    #[arg(long, value_name = "NAME|PATH")]
     pub theme: Option<String>,
     /// Config file with default options (default: ~/.config/iptop/config)
     #[arg(long, value_name = "PATH")]

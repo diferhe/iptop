@@ -11,22 +11,27 @@
 
 use std::path::PathBuf;
 
-/// Candidate config files, first existing wins.
-fn default_paths() -> Vec<PathBuf> {
+/// Candidate config directories (which also hold themes/), first wins.
+pub fn dirs() -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Some(x) = std::env::var_os("XDG_CONFIG_HOME") {
-        v.push(PathBuf::from(x).join("iptop/config"));
+        v.push(PathBuf::from(x).join("iptop"));
     }
     // Under sudo, the invoking user's config comes first.
     if let Ok(u) = std::env::var("SUDO_USER") {
         if let Some(h) = crate::util::user_home(&u) {
-            v.push(h.join(".config/iptop/config"));
+            v.push(h.join(".config/iptop"));
         }
     }
     if let Some(h) = std::env::var_os("HOME") {
-        v.push(PathBuf::from(h).join(".config/iptop/config"));
+        v.push(PathBuf::from(h).join(".config/iptop"));
     }
     v
+}
+
+/// Candidate config files, first existing wins.
+fn default_paths() -> Vec<PathBuf> {
+    dirs().into_iter().map(|d| d.join("config")).collect()
 }
 
 /// Turn config text into command-line arguments.

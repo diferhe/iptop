@@ -7,6 +7,7 @@ use crate::probe::Probe;
 use crate::procs::Procs;
 use crate::resolver::Resolver;
 use crate::stats::{FlowKey, SharedStats, Stats, FLOW_HIST, TOTAL_HIST};
+use crate::theme;
 use crate::util::{self, has_ports, Services};
 use crate::views::{self, Agg, IfHist, Log, View};
 use crate::Args;
@@ -248,6 +249,7 @@ pub struct App {
     pub geo: Arc<Geo>,
     pub procs: Arc<Procs>,
     services: Services,
+    theme: theme::Active,
 
     // iftop-style toggles
     pub dns: bool,
@@ -379,11 +381,8 @@ impl App {
         let sort = Sort::parse(&args.order).ok_or_else(|| {
             anyhow::anyhow!("--order: expected 1, 2, 3, sent, recv, total, flows, source, destination, ip, asn or country")
         })?;
-        if let Some(t) = &args.theme {
-            let i = crate::theme::find(t)
-                .ok_or_else(|| anyhow::anyhow!("--theme: expected one of {}", crate::theme::names()))?;
-            crate::theme::set(i);
-        }
+        let pick = theme::Pick::parse(args.theme.as_deref().unwrap_or(&theme::THEMES[0].name));
+        let (theme, theme_warn) = theme::Active::new(pick);
         let map = match args.map.as_str() {
             "side" | "on" | "small" => MapMode::Side,
             "big" => MapMode::Big,
@@ -431,6 +430,7 @@ impl App {
             geo,
             procs,
             services: Services::load(),
+            theme,
             dns: !args.no_dns,
             port_names: !args.no_port_names,
             show_bars: !args.no_bars,
@@ -505,7 +505,18 @@ impl App {
         if app.geo.available() {
             app.flash(format!("geoip: {}", app.geo.sources().join(", ")));
         }
+        app.theme_flash(Ok(theme_warn), true);
         Ok(app)
+    }
+
+    /// Report a theme switch or reload; `quiet` skips the plain success.
+    fn theme_flash(&mut self, r: Result<Option<String>, String>, quiet: bool) {
+        match r {
+            Err(e) => self.flash(format!("theme: {e}")),
+            Ok(Some(w)) => self.flash(format!("theme {}: {w}", theme::th().name)),
+            Ok(None) if !quiet => self.flash(format!("theme: {}", theme::th().name)),
+            Ok(None) => {}
+        }
     }
 
     fn local_nets(&self) -> Vec<Cidr> {
@@ -538,6 +549,9 @@ impl App {
             if Instant::now() >= next {
                 self.tick();
                 next = Instant::now() + self.interval;
+            }
+            if let Some(r) = self.theme.poll() {
+                self.theme_flash(r, true);
             }
             term.draw(|f| crate::ui::draw(f, self))?;
             // Wake for the next update, but at least 4x/s for the clock & probes.
@@ -1588,8 +1602,8 @@ impl App {
                 self.flash(if self.map_dots { "map: braille dots" } else { "map: blocks" });
             }
             KeyCode::Char('c') => {
-                crate::theme::set(crate::theme::index() + 1);
-                self.flash(format!("theme: {}", crate::theme::th().name));
+                let r = self.theme.next();
+                self.theme_flash(r, false);
             }
             KeyCode::Char('e') => self.quick_filter(false),
             KeyCode::Char('E') => self.quick_filter(true),
